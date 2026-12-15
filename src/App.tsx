@@ -5,14 +5,7 @@ import { ToastContainer, type ToastItem } from './components/Toast';
 import { WishDetailModal } from './components/WishDetailModal';
 import { WishFormModal } from './components/WishFormModal';
 import { WishGrid } from './components/WishGrid';
-import { ensureAnonymousAuth, isDemoMode, isFirebaseConfigured } from './lib/firebase';
-import {
-  createDemoWish,
-  deleteDemoWish,
-  getDemoUid,
-  subscribeToDemoWishes,
-  updateDemoWish,
-} from './services/demoWishes';
+import { ensureAnonymousAuth, initFirebase } from './lib/firebase';
 import {
   createWish,
   deleteWish,
@@ -33,11 +26,13 @@ function readInitialPersonParam(): string | null {
   return normalized || null;
 }
 
+type ConfigStatus = 'checking' | 'ready' | 'unconfigured';
+
 export function App() {
-  const isAppReady = isFirebaseConfigured || isDemoMode;
+  const [configStatus, setConfigStatus] = useState<ConfigStatus>('checking');
   const [currentUid, setCurrentUid] = useState<string | null>(null);
   const [wishes, setWishes] = useState<Wish[]>([]);
-  const [isLoading, setIsLoading] = useState(isAppReady);
+  const [isLoading, setIsLoading] = useState(true);
 
   const [selectedPersonKey, setSelectedPersonKey] = useState<string | null>(readInitialPersonParam);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -77,28 +72,20 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!isAppReady) {
-      return;
-    }
-
-    if (isDemoMode) {
-      const uid = getDemoUid();
-      setCurrentUid(uid);
-      return subscribeToDemoWishes((nextWishes, meta) => {
-        setWishes(nextWishes);
-        setIsLoading(false);
-        if (meta.addedFromOthers.length > 0) {
-          const latest = meta.addedFromOthers[0];
-          pushToast('info', `${latest.personName} agregó "${latest.title}" a su carta.`);
-        }
-      }, uid);
-    }
-
     let unsubscribe: (() => void) | null = null;
     let cancelled = false;
 
-    ensureAnonymousAuth()
-      .then((uid) => {
+    initFirebase()
+      .then(async (services) => {
+        if (cancelled) return;
+        if (!services) {
+          setConfigStatus('unconfigured');
+          setIsLoading(false);
+          return;
+        }
+
+        setConfigStatus('ready');
+        const uid = await ensureAnonymousAuth();
         if (cancelled) return;
         setCurrentUid(uid);
 
@@ -124,7 +111,7 @@ export function App() {
         );
       })
       .catch((error) => {
-        console.error('Error iniciando sesión anónima:', error);
+        console.error('Error iniciando Firebase:', error);
         if (!cancelled) {
           setIsLoading(false);
           pushToast('error', 'No se pudo iniciar la sesión en Firebase.');
@@ -137,7 +124,7 @@ export function App() {
         unsubscribe();
       }
     };
-  }, [isAppReady, pushToast]);
+  }, [pushToast]);
 
   const people = useMemo(() => derivePeopleSummaries(wishes), [wishes]);
 
@@ -174,52 +161,29 @@ export function App() {
     removePhoto: boolean;
     onUploadProgress: (pct: number) => void;
   }) => {
-    const uid = isDemoMode
-      ? currentUid ?? getDemoUid()
-      : currentUid ?? (await ensureAnonymousAuth());
+    const uid = currentUid ?? (await ensureAnonymousAuth());
 
     if (editingWish) {
-      if (isDemoMode) {
-        await updateDemoWish(editingWish, payload.input, {
-          photoFile: payload.photoFile,
-          removePhoto: payload.removePhoto,
-          onUploadProgress: payload.onUploadProgress,
-        });
-      } else {
-        await updateWish(editingWish, payload.input, uid, {
-          photoFile: payload.photoFile,
-          removePhoto: payload.removePhoto,
-          onUploadProgress: payload.onUploadProgress,
-        });
-      }
+      await updateWish(editingWish, payload.input, uid, {
+        photoFile: payload.photoFile,
+        removePhoto: payload.removePhoto,
+        onUploadProgress: payload.onUploadProgress,
+      });
       pushToast('success', 'Regalo actualizado correctamente.');
     } else {
-      if (isDemoMode) {
-        await createDemoWish(
-          payload.input,
-          uid,
-          payload.photoFile,
-          payload.onUploadProgress,
-        );
-      } else {
-        await createWish(
-          payload.input,
-          uid,
-          payload.photoFile,
-          payload.onUploadProgress,
-        );
-      }
+      await createWish(
+        payload.input,
+        uid,
+        payload.photoFile,
+        payload.onUploadProgress,
+      );
       pushToast('success', '¡Regalo subido a tu carta de Navidad!');
     }
   };
 
   const handleDeleteWish = async (wish: Wish) => {
     try {
-      if (isDemoMode) {
-        await deleteDemoWish(wish);
-      } else {
-        await deleteWish(wish);
-      }
+      await deleteWish(wish);
       pushToast('success', 'Regalo eliminado.');
     } catch (error) {
       const message =
@@ -232,7 +196,7 @@ export function App() {
   return (
     <div className="min-h-screen pb-16">
       <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6 sm:pt-8">
-        {!isAppReady ? (
+        {configStatus === 'unconfigured' ? (
           <SetupBanner />
         ) : (
           <>
@@ -240,7 +204,7 @@ export function App() {
               people={people}
               totalWishes={wishes.length}
               selectedPersonKey={selectedPersonKey}
-              isConfigured={isAppReady}
+              isConfigured={configStatus === 'ready'}
               onSelectPerson={handleSelectPerson}
               onOpenNewWish={handleOpenNewWish}
             />
@@ -248,7 +212,7 @@ export function App() {
             <WishGrid
               wishes={visibleWishes}
               totalUnfilteredCount={wishes.length}
-              isLoading={isLoading}
+              isLoading={isLoading || configStatus === 'checking'}
               currentUid={currentUid}
               onSelectWish={(id) => setSelectedWishId(id)}
               onSelectPerson={handleSelectPerson}

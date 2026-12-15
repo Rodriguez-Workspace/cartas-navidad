@@ -1,80 +1,137 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import {
-  connectAuthEmulator,
-  getAuth,
-  signInAnonymously,
-  type Auth,
-} from 'firebase/auth';
-import {
-  connectFirestoreEmulator,
-  getFirestore,
-  type Firestore,
-} from 'firebase/firestore';
-import {
-  connectStorageEmulator,
-  getStorage,
-  type FirebaseStorage,
-} from 'firebase/storage';
+import { getAuth, signInAnonymously, type Auth } from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-};
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+}
 
-export const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
+export interface FirebaseServices {
+  app: FirebaseApp;
+  auth: Auth;
+  db: Firestore;
+  storage: FirebaseStorage | null;
+}
 
-export const isUsingEmulators = import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true';
+let services: FirebaseServices | null = null;
+let initPromise: Promise<FirebaseServices | null> | null = null;
+let authPromise: Promise<string> | null = null;
 
-export const isFirebaseConfigured = Boolean(
-  !isDemoMode &&
-    firebaseConfig.apiKey &&
-    firebaseConfig.authDomain &&
-    firebaseConfig.projectId &&
-    firebaseConfig.appId,
-);
+function nonEmpty(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
 
-let app: FirebaseApp | null = null;
-let auth: Auth | null = null;
-let db: Firestore | null = null;
-let storage: FirebaseStorage | null = null;
+function getEnvConfig(): FirebaseWebConfig | null {
+  const apiKey = nonEmpty(import.meta.env.VITE_FIREBASE_API_KEY);
+  const authDomain = nonEmpty(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN);
+  const projectId = nonEmpty(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+  const storageBucket = nonEmpty(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET);
+  const messagingSenderId = nonEmpty(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID);
+  const appId = nonEmpty(import.meta.env.VITE_FIREBASE_APP_ID);
 
-const globalScope = globalThis as typeof globalThis & {
-  __cartasEmulatorsConnected?: boolean;
-};
+  if (!apiKey || !authDomain || !projectId || !appId) {
+    return null;
+  }
 
-if (isFirebaseConfigured) {
-  app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = getFirestore(app);
-  storage = firebaseConfig.storageBucket ? getStorage(app) : null;
+  return {
+    apiKey,
+    authDomain,
+    projectId,
+    storageBucket: storageBucket || undefined,
+    messagingSenderId: messagingSenderId || undefined,
+    appId,
+  };
+}
 
-  if (isUsingEmulators && !globalScope.__cartasEmulatorsConnected) {
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-    connectFirestoreEmulator(db, '127.0.0.1', 8080);
-    if (storage) {
-      connectStorageEmulator(storage, '127.0.0.1', 9199);
+async function fetchHostingConfig(): Promise<FirebaseWebConfig | null> {
+  try {
+    const response = await fetch('/__/firebase/init.json', {
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      return null;
     }
-    globalScope.__cartasEmulatorsConnected = true;
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      return null;
+    }
+
+    const data = (await response.json()) as Record<string, unknown>;
+    const apiKey = nonEmpty(data.apiKey);
+    const projectId = nonEmpty(data.projectId);
+    const appId = nonEmpty(data.appId);
+
+    if (!apiKey || !projectId || !appId) {
+      return null;
+    }
+
+    const authDomain = nonEmpty(data.authDomain) || `${projectId}.firebaseapp.com`;
+    const storageBucket = nonEmpty(data.storageBucket) || undefined;
+    const messagingSenderId = nonEmpty(data.messagingSenderId) || undefined;
+
+    return {
+      apiKey,
+      authDomain,
+      projectId,
+      storageBucket,
+      messagingSenderId,
+      appId,
+    };
+  } catch {
+    return null;
   }
 }
 
-export { app, auth, db, storage };
+export async function initFirebase(): Promise<FirebaseServices | null> {
+  if (services) {
+    return services;
+  }
 
-let authPromise: Promise<string> | null = null;
+  if (!initPromise) {
+    initPromise = (async () => {
+      const config = getEnvConfig() ?? (await fetchHostingConfig());
+      if (!config) {
+        return null;
+      }
+
+      const app = getApps().length > 0 ? getApps()[0] : initializeApp(config);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      const storage = config.storageBucket ? getStorage(app) : null;
+
+      services = { app, auth, db, storage };
+      return services;
+    })();
+  }
+
+  return initPromise;
+}
+
+export function getDb(): Firestore | null {
+  return services?.db ?? null;
+}
+
+export function getFirebaseStorage(): FirebaseStorage | null {
+  return services?.storage ?? null;
+}
 
 export async function ensureAnonymousAuth(): Promise<string> {
-  if (!auth) {
+  const ready = await initFirebase();
+  if (!ready) {
     throw new Error('Firebase no está configurado todavía.');
   }
-  if (auth.currentUser) {
-    return auth.currentUser.uid;
+  if (ready.auth.currentUser) {
+    return ready.auth.currentUser.uid;
   }
   if (!authPromise) {
-    authPromise = signInAnonymously(auth)
+    authPromise = signInAnonymously(ready.auth)
       .then((credential) => credential.user.uid)
       .finally(() => {
         authPromise = null;

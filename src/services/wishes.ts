@@ -12,7 +12,7 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { getDb } from '../lib/firebase';
 import type { Wish, WishFormInput } from '../types/wish';
 import { deleteWishImage, uploadWishImage } from '../utils/imageUpload';
 import { validateWishInput } from '../utils/validation';
@@ -55,6 +55,7 @@ export function subscribeToWishes(
   onError: (error: Error) => void,
   currentUid: string | null,
 ): () => void {
+  const db = getDb();
   if (!db) {
     onError(new Error('Cloud Firestore no está configurado.'));
     return () => {};
@@ -102,6 +103,7 @@ export async function createWish(
   photoFile: File | null,
   onUploadProgress?: (pct: number) => void,
 ): Promise<string> {
+  const db = getDb();
   if (!db) {
     throw new Error('Cloud Firestore no está configurado.');
   }
@@ -152,6 +154,7 @@ export async function updateWish(
     onUploadProgress?: (pct: number) => void;
   },
 ): Promise<void> {
+  const db = getDb();
   if (!db) {
     throw new Error('Cloud Firestore no está configurado.');
   }
@@ -209,6 +212,7 @@ export async function updateWish(
 }
 
 export async function deleteWish(wish: Wish): Promise<void> {
+  const db = getDb();
   if (!db) {
     throw new Error('Cloud Firestore no está configurado.');
   }

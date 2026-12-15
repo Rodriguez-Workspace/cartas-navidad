@@ -5,9 +5,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:demo": "vite --mode demo",
-    "dev:emulators": "vite --mode emulators",
-    "emulators": "npx -y firebase-tools@latest emulators:start --project demo-cartas-navidad",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",

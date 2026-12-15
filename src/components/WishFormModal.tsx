@@ -157,13 +157,8 @@ export function WishFormModal({
       imageUrl: photoMode === 'url' ? imageUrl : removePhoto ? '' : editingWish?.imageUrl ?? '',
     };
 
-    const isExistingDataUrl =
-      photoMode === 'upload' &&
-      !removePhoto &&
-      Boolean(editingWish?.imageUrl.startsWith('data:image/'));
-
     const validation = validateWishInput(
-      photoFile || isExistingDataUrl ? { ...input, imageUrl: '' } : input,
+      photoFile ? { ...input, imageUrl: '' } : input,
     );
     if (!validation.valid) {
       setErrors(validation.errors);

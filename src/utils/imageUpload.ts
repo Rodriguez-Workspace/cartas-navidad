@@ -4,7 +4,7 @@ import {
   ref,
   uploadBytesResumable,
 } from 'firebase/storage';
-import { storage } from '../lib/firebase';
+import { getFirebaseStorage } from '../lib/firebase';
 import { validateImageFile } from './validation';
 
 const MAX_DIMENSION = 1600;
@@ -100,6 +100,7 @@ export async function uploadWishImage(
   file: File,
   onProgress?: (pct: number) => void,
 ): Promise<{ imageUrl: string; imageStoragePath: string }> {
+  const storage = getFirebaseStorage();
   if (!storage) {
     throw new Error(
       'Cloud Storage no está configurado en este proyecto. Puedes pegar una URL de imagen externa.',
@@ -135,6 +136,7 @@ export async function uploadWishImage(
 }
 
 export async function deleteWishImage(storagePath: string | null): Promise<void> {
+  const storage = getFirebaseStorage();
   if (!storage || !storagePath) {
     return;
   }
