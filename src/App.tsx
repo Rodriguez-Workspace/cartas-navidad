@@ -177,6 +177,9 @@ export function App() {
         payload.photoFile,
         payload.onUploadProgress,
       );
+      if (selectedPersonKey && normalizePersonKey(payload.input.personName) !== selectedPersonKey) {
+        handleSelectPerson(null);
+      }
       pushToast('success', '¡Regalo subido a tu carta de Navidad!');
     }
   };

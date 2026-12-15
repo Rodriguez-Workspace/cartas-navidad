@@ -3,8 +3,6 @@ import {
   deleteDoc,
   doc,
   onSnapshot,
-  orderBy,
-  query,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -61,40 +59,80 @@ export function subscribeToWishes(
     return () => {};
   }
 
+  const seenIds = new Set<string>();
   let hasInitialServerSnapshot = false;
-  const wishesQuery = query(collection(db, 'wishes'), orderBy('createdAt', 'desc'));
+  let isDisposed = false;
+  let unsubscribeSnapshot: (() => void) | null = null;
+  let retryTimer: number | null = null;
 
-  return onSnapshot(
-    wishesQuery,
-    { includeMetadataChanges: true },
-    (snapshot) => {
-      const wishes = snapshot.docs.map(mapWishDoc);
-      const addedFromOthers: Wish[] = [];
+  const wishesCollection = collection(db, 'wishes');
 
-      if (hasInitialServerSnapshot && !snapshot.metadata.fromCache) {
-        for (const change of snapshot.docChanges()) {
-          if (change.type === 'added') {
-            const wish = mapWishDoc(change.doc);
-            if (!currentUid || wish.createdByUid !== currentUid) {
-              addedFromOthers.push(wish);
+  const connect = () => {
+    if (isDisposed) return;
+
+    unsubscribeSnapshot = onSnapshot(
+      wishesCollection,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        const wishes = snapshot.docs
+          .map(mapWishDoc)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+        const addedFromOthers: Wish[] = [];
+
+        if (hasInitialServerSnapshot) {
+          for (const wish of wishes) {
+            if (!seenIds.has(wish.id)) {
+              seenIds.add(wish.id);
+              if (!currentUid || wish.createdByUid !== currentUid) {
+                addedFromOthers.push(wish);
+              }
             }
           }
+        } else {
+          for (const wish of wishes) {
+            seenIds.add(wish.id);
+          }
         }
-      }
 
-      if (!snapshot.metadata.fromCache) {
-        hasInitialServerSnapshot = true;
-      }
+        if (!snapshot.metadata.fromCache) {
+          hasInitialServerSnapshot = true;
+        }
 
-      onData(wishes, {
-        fromCache: snapshot.metadata.fromCache,
-        addedFromOthers,
-      });
-    },
-    (error) => {
-      onError(error);
-    },
-  );
+        onData(wishes, {
+          fromCache: snapshot.metadata.fromCache,
+          addedFromOthers,
+        });
+      },
+      (error) => {
+        onError(error);
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
+        if (!isDisposed && retryTimer === null) {
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            connect();
+          }, 2000);
+        }
+      },
+    );
+  };
+
+  connect();
+
+  return () => {
+    isDisposed = true;
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (unsubscribeSnapshot) {
+      unsubscribeSnapshot();
+      unsubscribeSnapshot = null;
+    }
+  };
 }
 
 export async function createWish(

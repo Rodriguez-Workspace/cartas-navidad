@@ -1,5 +1,4 @@
 import {
-  Calendar,
   ExternalLink,
   Gift,
   Loader2,
@@ -11,7 +10,6 @@ import {
 import { useEffect, useState } from 'react';
 import type { Wish } from '../types/wish';
 import {
-  formatRelativeDate,
   getAvatarColors,
   getInitials,
   getLinkHostname,
@@ -113,7 +111,7 @@ export function WishDetailModal({
         </div>
 
         <div className="space-y-5 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => {
@@ -130,11 +128,6 @@ export function WishDetailModal({
               <User className="h-3.5 w-3.5 text-stone-400" />
               <span>{wish.personName}</span>
             </button>
-
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500">
-              <Calendar className="h-3.5 w-3.5" />
-              {formatRelativeDate(wish.createdAt)}
-            </span>
           </div>
 
           <div>

@@ -7,36 +7,6 @@ const AVATAR_PALETTES = [
   { bg: 'bg-orange-100', text: 'text-orange-900', ring: 'ring-orange-200' },
 ] as const;
 
-const shortDateFormatter = new Intl.DateTimeFormat('es', {
-  day: 'numeric',
-  month: 'short',
-});
-
-export function formatRelativeDate(date: Date): string {
-  const diffMs = Date.now() - date.getTime();
-  const diffSeconds = Math.floor(diffMs / 1000);
-
-  if (diffSeconds < 45) {
-    return 'Hace un momento';
-  }
-  const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) {
-    return diffMinutes === 1 ? 'Hace 1 min' : `Hace ${diffMinutes} min`;
-  }
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) {
-    return diffHours === 1 ? 'Hace 1 h' : `Hace ${diffHours} h`;
-  }
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays === 1) {
-    return 'Ayer';
-  }
-  if (diffDays < 7) {
-    return `Hace ${diffDays} días`;
-  }
-  return shortDateFormatter.format(date);
-}
-
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';

@@ -1,6 +1,12 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, signInAnonymously, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 export interface FirebaseWebConfig {
@@ -89,6 +95,29 @@ async function fetchHostingConfig(): Promise<FirebaseWebConfig | null> {
   }
 }
 
+function createFirestore(app: FirebaseApp): Firestore {
+  try {
+    return initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('already been called')) {
+      return getFirestore(app);
+    }
+    try {
+      return initializeFirestore(app, {
+        experimentalForceLongPolling: true,
+      });
+    } catch {
+      return getFirestore(app);
+    }
+  }
+}
+
 export async function initFirebase(): Promise<FirebaseServices | null> {
   if (services) {
     return services;
@@ -103,7 +132,7 @@ export async function initFirebase(): Promise<FirebaseServices | null> {
 
       const app = getApps().length > 0 ? getApps()[0] : initializeApp(config);
       const auth = getAuth(app);
-      const db = getFirestore(app);
+      const db = createFirestore(app);
       const storage = config.storageBucket ? getStorage(app) : null;
 
       services = { app, auth, db, storage };
@@ -127,6 +156,9 @@ export async function ensureAnonymousAuth(): Promise<string> {
   if (!ready) {
     throw new Error('Firebase no está configurado todavía.');
   }
+
+  await ready.auth.authStateReady();
+
   if (ready.auth.currentUser) {
     return ready.auth.currentUser.uid;
   }
