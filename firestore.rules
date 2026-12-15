@@ -1,0 +1,152 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: wishes
+// Document ID: {wishId} (auto-generated Firestore document ID)
+// Purpose: Shared Christmas wishlist items created by signed-in family members
+//          (including Firebase Anonymous Auth users).
+//
+// Fields (exact 11-field closed schema):
+//   - personName: string (required, trimmed length 1..80) - Display name of the recipient
+//   - personKey: string (required, length 1..80, trimmed & lowercase) - Normalized lookup key
+//   - title: string (required, trimmed length 1..120) - Gift title
+//   - description: string (required, length 0..1000) - Optional details (empty string allowed)
+//   - link: string (required, length 0..2048, '' or ^https?://.+) - Product URL
+//   - imageUrl: string (required, length 0..2048, '' or ^https?://.+) - Image download URL
+//   - imageStoragePath: string | null (required, null or ^wishes/{wishId}/[^/]+$, length 1..500)
+//   - category: string (required, enum: Tecnología, Ropa, Libros, Juguetes, Hogar, Experiencias, Otros)
+//   - createdByUid: string (required, immutable, length 1..128, == request.auth.uid on create)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time on create and update)
+//
+// Explicitly excluded: price, priority, and reservation fields.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny for all collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isWishOwner() {
+      return isAuthenticated() && resource.data.createdByUid == request.auth.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidOptionalHttpUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url == '' || url.matches('^https?://.+'));
+    }
+
+    function isValidCategory(category) {
+      return category is string &&
+        category in [
+          'Tecnología',
+          'Ropa',
+          'Libros',
+          'Juguetes',
+          'Hogar',
+          'Experiencias',
+          'Otros'
+        ];
+    }
+
+    function isValidStoragePath(path, wishId) {
+      return path == null || (
+        path is string &&
+        path.size() >= 1 &&
+        path.size() <= 500 &&
+        path.matches('^wishes/' + wishId + '/[^/]+$')
+      );
+    }
+
+    // ===============================================================
+    // Domain Validator (enforced on both create and update)
+    // ===============================================================
+
+    function isValidWish(data, wishId) {
+      let requiredFields = [
+        'personName',
+        'personKey',
+        'title',
+        'description',
+        'link',
+        'imageUrl',
+        'imageStoragePath',
+        'category',
+        'createdByUid',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(requiredFields) &&
+        data.personName is string &&
+        data.personName.trim().size() >= 1 &&
+        data.personName.size() <= 80 &&
+        data.personKey is string &&
+        data.personKey.size() >= 1 &&
+        data.personKey.size() <= 80 &&
+        data.personKey == data.personKey.trim().lower() &&
+        data.title is string &&
+        data.title.trim().size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.description is string &&
+        data.description.size() <= 1000 &&
+        isValidOptionalHttpUrl(data.link) &&
+        isValidOptionalHttpUrl(data.imageUrl) &&
+        isValidStoragePath(data.imageStoragePath, wishId) &&
+        isValidCategory(data.category) &&
+        data.createdByUid is string &&
+        data.createdByUid.size() >= 1 &&
+        data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /wishes/{wishId} {
+      // All signed-in users (including Anonymous Auth) can read shared wishes
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidWish(request.resource.data, wishId) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      allow update: if isWishOwner() &&
+        isValidWish(request.resource.data, wishId) &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+
+      allow delete: if isWishOwner();
+    }
+  }
+}
