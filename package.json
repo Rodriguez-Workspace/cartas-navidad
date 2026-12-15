@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "deploy": "npm run build && npx -y firebase-tools@latest deploy",
+    "deploy:spark": "npm run build && npx -y firebase-tools@latest deploy --only hosting,firestore",
     "deploy:hosting": "npm run build && npx -y firebase-tools@latest deploy --only hosting",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage"
   },

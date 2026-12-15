@@ -43,18 +43,25 @@ Plataforma web en tiempo real para compartir los regalos que cada persona desea 
    npx -y firebase-tools@latest use <TU_FIREBASE_PROJECT_ID>
    ```
    *(También puedes actualizar `.firebaserc` con tu `projectId`.)*
-4. **Compila y despliega todo (Hosting + Firestore Rules/Indexes + Storage Rules)**:
-   ```bash
-   npm run deploy
-   ```
+4. **Compila y despliega en Firebase**:
+   - Completo (Hosting + Firestore + Storage):
+     ```bash
+     npm run deploy
+     ```
+   - Solo plan gratuito Spark sin Cloud Storage (Hosting + Firestore):
+     ```bash
+     npm run deploy:spark
+     ```
 
 ### Scripts disponibles
 - `npm run dev`: desarrollo local usando `.env.local`.
+- `npm run dev:demo`: vista previa local con datos de ejemplo y tiempo real entre pestañas.
 - `npm run dev:emulators`: desarrollo local usando `.env.emulators`.
 - `npm run emulators`: inicia Firebase Emulators.
 - `npm test`: ejecuta las pruebas unitarias.
 - `npm run typecheck`: verifica tipos de TypeScript.
 - `npm run build`: compila la aplicación para producción en `dist/`.
-- `npm run deploy`: compila y despliega Hosting, reglas e índices.
+- `npm run deploy`: compila y despliega Hosting, reglas e índices (Firestore + Storage).
+- `npm run deploy:spark`: compila y despliega solo Hosting y Firestore (ideal para plan Spark sin Storage).
 - `npm run deploy:hosting`: despliega solo Firebase Hosting.
 - `npm run deploy:rules`: despliega solo `firestore.rules`, `firestore.indexes.json` y `storage.rules`.
