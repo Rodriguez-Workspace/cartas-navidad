@@ -1,23 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FilterToolbar } from './components/FilterToolbar';
-import { Header } from './components/Header';
 import { PersonFilterBar } from './components/PersonFilterBar';
 import { SetupBanner } from './components/SetupBanner';
 import { ToastContainer, type ToastItem } from './components/Toast';
 import { WishDetailModal } from './components/WishDetailModal';
 import { WishFormModal } from './components/WishFormModal';
 import { WishGrid } from './components/WishGrid';
-import { ensureAnonymousAuth, isFirebaseConfigured } from './lib/firebase';
+import { ensureAnonymousAuth, isDemoMode, isFirebaseConfigured } from './lib/firebase';
+import {
+  createDemoWish,
+  deleteDemoWish,
+  getDemoUid,
+  subscribeToDemoWishes,
+  updateDemoWish,
+} from './services/demoWishes';
 import {
   createWish,
   deleteWish,
   subscribeToWishes,
   updateWish,
 } from './services/wishes';
-import type { Wish, WishFormInput, WishSortOption } from './types/wish';
+import type { Wish, WishFormInput } from './types/wish';
 import {
   derivePeopleSummaries,
-  filterAndSortWishes,
+  filterWishesByPerson,
   normalizePersonKey,
 } from './utils/validation';
 
@@ -29,16 +34,12 @@ function readInitialPersonParam(): string | null {
 }
 
 export function App() {
+  const isAppReady = isFirebaseConfigured || isDemoMode;
   const [currentUid, setCurrentUid] = useState<string | null>(null);
   const [wishes, setWishes] = useState<Wish[]>([]);
-  const [isLoading, setIsLoading] = useState(isFirebaseConfigured);
-  const [isConnected, setIsConnected] = useState(false);
+  const [isLoading, setIsLoading] = useState(isAppReady);
 
   const [selectedPersonKey, setSelectedPersonKey] = useState<string | null>(readInitialPersonParam);
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
-  const [sort, setSort] = useState<WishSortOption>('newest');
-
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingWish, setEditingWish] = useState<Wish | null>(null);
   const [selectedWishId, setSelectedWishId] = useState<string | null>(null);
@@ -76,8 +77,21 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isAppReady) {
       return;
+    }
+
+    if (isDemoMode) {
+      const uid = getDemoUid();
+      setCurrentUid(uid);
+      return subscribeToDemoWishes((nextWishes, meta) => {
+        setWishes(nextWishes);
+        setIsLoading(false);
+        if (meta.addedFromOthers.length > 0) {
+          const latest = meta.addedFromOthers[0];
+          pushToast('info', `${latest.personName} agregó "${latest.title}" a su carta.`);
+        }
+      }, uid);
     }
 
     let unsubscribe: (() => void) | null = null;
@@ -92,7 +106,6 @@ export function App() {
           (nextWishes, meta) => {
             setWishes(nextWishes);
             setIsLoading(false);
-            setIsConnected(!meta.fromCache);
 
             if (meta.addedFromOthers.length > 0) {
               const latest = meta.addedFromOthers[0];
@@ -105,7 +118,6 @@ export function App() {
           (error) => {
             console.error('Error en suscripción en tiempo real:', error);
             setIsLoading(false);
-            setIsConnected(false);
             pushToast('error', 'No pudimos conectar en tiempo real con Firebase.');
           },
           uid,
@@ -115,7 +127,6 @@ export function App() {
         console.error('Error iniciando sesión anónima:', error);
         if (!cancelled) {
           setIsLoading(false);
-          setIsConnected(false);
           pushToast('error', 'No se pudo iniciar la sesión en Firebase.');
         }
       });
@@ -126,19 +137,13 @@ export function App() {
         unsubscribe();
       }
     };
-  }, [pushToast]);
+  }, [isAppReady, pushToast]);
 
   const people = useMemo(() => derivePeopleSummaries(wishes), [wishes]);
 
   const visibleWishes = useMemo(
-    () =>
-      filterAndSortWishes(wishes, {
-        personKey: selectedPersonKey,
-        query,
-        category,
-        sort,
-      }),
-    [wishes, selectedPersonKey, query, category, sort],
+    () => filterWishesByPerson(wishes, selectedPersonKey),
+    [wishes, selectedPersonKey],
   );
 
   const selectedWish = useMemo(
@@ -158,15 +163,6 @@ export function App() {
     [people, selectedPersonKey],
   );
 
-  const hasActiveFilters = Boolean(selectedPersonKey || query.trim() || category !== 'all');
-
-  const clearFilters = () => {
-    handleSelectPerson(null);
-    setQuery('');
-    setCategory('all');
-    setSort('newest');
-  };
-
   const handleOpenNewWish = () => {
     setEditingWish(null);
     setIsFormOpen(true);
@@ -178,29 +174,52 @@ export function App() {
     removePhoto: boolean;
     onUploadProgress: (pct: number) => void;
   }) => {
-    const uid = currentUid ?? (await ensureAnonymousAuth());
+    const uid = isDemoMode
+      ? currentUid ?? getDemoUid()
+      : currentUid ?? (await ensureAnonymousAuth());
 
     if (editingWish) {
-      await updateWish(editingWish, payload.input, uid, {
-        photoFile: payload.photoFile,
-        removePhoto: payload.removePhoto,
-        onUploadProgress: payload.onUploadProgress,
-      });
+      if (isDemoMode) {
+        await updateDemoWish(editingWish, payload.input, {
+          photoFile: payload.photoFile,
+          removePhoto: payload.removePhoto,
+          onUploadProgress: payload.onUploadProgress,
+        });
+      } else {
+        await updateWish(editingWish, payload.input, uid, {
+          photoFile: payload.photoFile,
+          removePhoto: payload.removePhoto,
+          onUploadProgress: payload.onUploadProgress,
+        });
+      }
       pushToast('success', 'Regalo actualizado correctamente.');
     } else {
-      await createWish(
-        payload.input,
-        uid,
-        payload.photoFile,
-        payload.onUploadProgress,
-      );
+      if (isDemoMode) {
+        await createDemoWish(
+          payload.input,
+          uid,
+          payload.photoFile,
+          payload.onUploadProgress,
+        );
+      } else {
+        await createWish(
+          payload.input,
+          uid,
+          payload.photoFile,
+          payload.onUploadProgress,
+        );
+      }
       pushToast('success', '¡Regalo subido a tu carta de Navidad!');
     }
   };
 
   const handleDeleteWish = async (wish: Wish) => {
     try {
-      await deleteWish(wish);
+      if (isDemoMode) {
+        await deleteDemoWish(wish);
+      } else {
+        await deleteWish(wish);
+      }
       pushToast('success', 'Regalo eliminado.');
     } catch (error) {
       const message =
@@ -212,17 +231,8 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-16">
-      <Header
-        totalWishes={wishes.length}
-        totalPeople={people.length}
-        isConnected={isConnected}
-        isLoading={isLoading}
-        isConfigured={isFirebaseConfigured}
-        onOpenNewWish={handleOpenNewWish}
-      />
-
       <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6 sm:pt-8">
-        {!isFirebaseConfigured ? (
+        {!isAppReady ? (
           <SetupBanner />
         ) : (
           <>
@@ -230,19 +240,9 @@ export function App() {
               people={people}
               totalWishes={wishes.length}
               selectedPersonKey={selectedPersonKey}
+              isConfigured={isAppReady}
               onSelectPerson={handleSelectPerson}
-              onCopiedLink={() => pushToast('success', 'Enlace de la carta copiado.')}
-            />
-
-            <FilterToolbar
-              query={query}
-              category={category}
-              sort={sort}
-              hasActiveFilters={hasActiveFilters}
-              onQueryChange={setQuery}
-              onCategoryChange={setCategory}
-              onSortChange={setSort}
-              onClearFilters={clearFilters}
+              onOpenNewWish={handleOpenNewWish}
             />
 
             <WishGrid
@@ -253,7 +253,7 @@ export function App() {
               onSelectWish={(id) => setSelectedWishId(id)}
               onSelectPerson={handleSelectPerson}
               onOpenNewWish={handleOpenNewWish}
-              onClearFilters={clearFilters}
+              onClearFilters={() => handleSelectPerson(null)}
             />
           </>
         )}
@@ -262,7 +262,6 @@ export function App() {
       <WishFormModal
         isOpen={isFormOpen}
         editingWish={editingWish}
-        people={people}
         defaultPersonName={selectedPersonSummary?.personName ?? ''}
         onClose={() => {
           setIsFormOpen(false);

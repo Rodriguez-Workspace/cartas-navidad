@@ -25,10 +25,13 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
+export const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
+
 export const isUsingEmulators = import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true';
 
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
+  !isDemoMode &&
+    firebaseConfig.apiKey &&
     firebaseConfig.authDomain &&
     firebaseConfig.projectId &&
     firebaseConfig.appId,

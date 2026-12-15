@@ -3,7 +3,7 @@ import type { Wish } from '../../types/wish';
 import {
   MAX_IMAGE_SIZE_BYTES,
   derivePeopleSummaries,
-  filterAndSortWishes,
+  filterWishesByPerson,
   isValidHttpUrl,
   normalizePersonKey,
   validateImageFile,
@@ -20,7 +20,6 @@ function makeWish(overrides: Partial<Wish> = {}): Wish {
     link: 'https://example.com/libro',
     imageUrl: '',
     imageStoragePath: null,
-    category: 'Libros',
     createdByUid: 'uid-1',
     createdAt: new Date('2026-12-10T10:00:00Z'),
     updatedAt: new Date('2026-12-10T10:00:00Z'),
@@ -57,7 +56,6 @@ describe('validateWishInput', () => {
       description: '  Color negro  ',
       link: ' https://tienda.com/audifonos ',
       imageUrl: '',
-      category: 'Tecnología',
     });
 
     expect(result.valid).toBe(true);
@@ -69,7 +67,6 @@ describe('validateWishInput', () => {
       description: 'Color negro',
       link: 'https://tienda.com/audifonos',
       imageUrl: '',
-      category: 'Tecnología',
     });
   });
 
@@ -80,7 +77,6 @@ describe('validateWishInput', () => {
       description: 'Notas',
       link: 'javascript:alert(1)',
       imageUrl: 'ftp://example.com/foto.png',
-      category: 'Otros',
     });
 
     expect(result.valid).toBe(false);
@@ -104,14 +100,13 @@ describe('validateImageFile', () => {
   });
 });
 
-describe('derivePeopleSummaries & filterAndSortWishes', () => {
+describe('derivePeopleSummaries & filterWishesByPerson', () => {
   const sampleWishes: Wish[] = [
     makeWish({
       id: '1',
       personName: 'ana',
       personKey: 'ana',
       title: 'Bufanda roja',
-      category: 'Ropa',
       createdAt: new Date('2026-12-01T10:00:00Z'),
     }),
     makeWish({
@@ -119,7 +114,6 @@ describe('derivePeopleSummaries & filterAndSortWishes', () => {
       personName: 'Ana',
       personKey: 'ana',
       title: 'Novela de misterio',
-      category: 'Libros',
       createdAt: new Date('2026-12-02T10:00:00Z'),
     }),
     makeWish({
@@ -127,7 +121,6 @@ describe('derivePeopleSummaries & filterAndSortWishes', () => {
       personName: 'Carlos',
       personKey: 'carlos',
       title: 'Teclado mecánico',
-      category: 'Tecnología',
       createdAt: new Date('2026-12-03T10:00:00Z'),
     }),
   ];
@@ -139,21 +132,11 @@ describe('derivePeopleSummaries & filterAndSortWishes', () => {
     expect(people[1]).toMatchObject({ personKey: 'carlos', personName: 'Carlos', count: 1 });
   });
 
-  it('filters by personKey, category, and search query', () => {
-    const byAna = filterAndSortWishes(sampleWishes, {
-      personKey: 'ana',
-      query: '',
-      category: 'all',
-      sort: 'newest',
-    });
+  it('filters wishes by personKey sorted newest first', () => {
+    const byAna = filterWishesByPerson(sampleWishes, 'ana');
     expect(byAna.map((w) => w.id)).toEqual(['2', '1']);
 
-    const byQuery = filterAndSortWishes(sampleWishes, {
-      personKey: null,
-      query: 'mecánico',
-      category: 'Tecnología',
-      sort: 'newest',
-    });
-    expect(byQuery.map((w) => w.id)).toEqual(['3']);
+    const all = filterWishesByPerson(sampleWishes, null);
+    expect(all.map((w) => w.id)).toEqual(['3', '2', '1']);
   });
 });

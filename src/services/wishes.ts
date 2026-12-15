@@ -15,7 +15,7 @@ import {
 import { db } from '../lib/firebase';
 import type { Wish, WishFormInput } from '../types/wish';
 import { deleteWishImage, uploadWishImage } from '../utils/imageUpload';
-import { isWishCategory, validateWishInput } from '../utils/validation';
+import { validateWishInput } from '../utils/validation';
 
 export interface SnapshotMeta {
   fromCache: boolean;
@@ -34,7 +34,6 @@ function toDate(value: unknown): Date {
 
 function mapWishDoc(snap: QueryDocumentSnapshot<DocumentData>): Wish {
   const data = snap.data({ serverTimestamps: 'estimate' });
-  const rawCategory = typeof data.category === 'string' ? data.category : 'Otros';
 
   return {
     id: snap.id,
@@ -45,7 +44,6 @@ function mapWishDoc(snap: QueryDocumentSnapshot<DocumentData>): Wish {
     link: typeof data.link === 'string' ? data.link : '',
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
     imageStoragePath: typeof data.imageStoragePath === 'string' ? data.imageStoragePath : null,
-    category: isWishCategory(rawCategory) ? rawCategory : 'Otros',
     createdByUid: typeof data.createdByUid === 'string' ? data.createdByUid : '',
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -133,7 +131,6 @@ export async function createWish(
       link: validation.sanitized.link,
       imageUrl,
       imageStoragePath,
-      category: validation.sanitized.category,
       createdByUid: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -199,7 +196,6 @@ export async function updateWish(
       link: validation.sanitized.link,
       imageUrl: nextImageUrl,
       imageStoragePath: nextImageStoragePath,
-      category: validation.sanitized.category,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

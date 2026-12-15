@@ -9,7 +9,7 @@ rules_version = '2';
 // Purpose: Shared Christmas wishlist items created by signed-in family members
 //          (including Firebase Anonymous Auth users).
 //
-// Fields (exact 11-field closed schema):
+// Fields (exact 10-field closed schema):
 //   - personName: string (required, trimmed length 1..80) - Display name of the recipient
 //   - personKey: string (required, length 1..80, trimmed & lowercase) - Normalized lookup key
 //   - title: string (required, trimmed length 1..120) - Gift title
@@ -17,12 +17,11 @@ rules_version = '2';
 //   - link: string (required, length 0..2048, '' or ^https?://.+) - Product URL
 //   - imageUrl: string (required, length 0..2048, '' or ^https?://.+) - Image download URL
 //   - imageStoragePath: string | null (required, null or ^wishes/{wishId}/[^/]+$, length 1..500)
-//   - category: string (required, enum: Tecnología, Ropa, Libros, Juguetes, Hogar, Experiencias, Otros)
 //   - createdByUid: string (required, immutable, length 1..128, == request.auth.uid on create)
 //   - createdAt: timestamp (required, immutable, == request.time on create)
 //   - updatedAt: timestamp (required, == request.time on create and update)
 //
-// Explicitly excluded: price, priority, and reservation fields.
+// Explicitly excluded: category, price, priority, and reservation fields.
 //
 // ===============================================================
 
@@ -60,19 +59,6 @@ service cloud.firestore {
         (url == '' || url.matches('^https?://.+'));
     }
 
-    function isValidCategory(category) {
-      return category is string &&
-        category in [
-          'Tecnología',
-          'Ropa',
-          'Libros',
-          'Juguetes',
-          'Hogar',
-          'Experiencias',
-          'Otros'
-        ];
-    }
-
     function isValidStoragePath(path, wishId) {
       return path == null || (
         path is string &&
@@ -95,7 +81,6 @@ service cloud.firestore {
         'link',
         'imageUrl',
         'imageStoragePath',
-        'category',
         'createdByUid',
         'createdAt',
         'updatedAt'
@@ -118,7 +103,6 @@ service cloud.firestore {
         isValidOptionalHttpUrl(data.link) &&
         isValidOptionalHttpUrl(data.imageUrl) &&
         isValidStoragePath(data.imageStoragePath, wishId) &&
-        isValidCategory(data.category) &&
         data.createdByUid is string &&
         data.createdByUid.size() >= 1 &&
         data.createdByUid.size() <= 128 &&

@@ -1,11 +1,4 @@
-import {
-  WISH_CATEGORIES,
-  type PersonSummary,
-  type Wish,
-  type WishCategory,
-  type WishFormInput,
-  type WishSortOption,
-} from '../types/wish';
+import type { PersonSummary, Wish, WishFormInput } from '../types/wish';
 
 export const MAX_PERSON_NAME_LENGTH = 80;
 export const MAX_TITLE_LENGTH = 120;
@@ -41,10 +34,6 @@ export function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export function isWishCategory(value: string): value is WishCategory {
-  return (WISH_CATEGORIES as readonly string[]).includes(value);
-}
-
 export interface SanitizedWishInput {
   personName: string;
   personKey: string;
@@ -52,7 +41,6 @@ export interface SanitizedWishInput {
   description: string;
   link: string;
   imageUrl: string;
-  category: WishCategory;
 }
 
 export interface ValidationResult {
@@ -70,7 +58,6 @@ export function validateWishInput(input: WishFormInput): ValidationResult {
   const description = input.description.trim();
   const link = input.link.trim();
   const imageUrl = input.imageUrl.trim();
-  const category: WishCategory = isWishCategory(input.category) ? input.category : 'Otros';
 
   if (!personName) {
     errors.personName = 'Escribe el nombre de quien pide el regalo.';
@@ -114,7 +101,6 @@ export function validateWishInput(input: WishFormInput): ValidationResult {
       description,
       link,
       imageUrl,
-      category,
     },
   };
 }
@@ -159,44 +145,10 @@ export function derivePeopleSummaries(wishes: Wish[]): PersonSummary[] {
   );
 }
 
-export function filterAndSortWishes(
-  wishes: Wish[],
-  opts: {
-    personKey: string | null;
-    query: string;
-    category: string;
-    sort: WishSortOption;
-  },
-): Wish[] {
-  const normalizedQuery = opts.query.trim().toLowerCase();
+export function filterWishesByPerson(wishes: Wish[], personKey: string | null): Wish[] {
+  const filtered = personKey
+    ? wishes.filter((wish) => wish.personKey === personKey)
+    : wishes;
 
-  const filtered = wishes.filter((wish) => {
-    if (opts.personKey && wish.personKey !== opts.personKey) {
-      return false;
-    }
-    if (opts.category && opts.category !== 'all' && wish.category !== opts.category) {
-      return false;
-    }
-    if (normalizedQuery) {
-      const haystack = `${wish.title} ${wish.personName} ${wish.description} ${wish.category}`.toLowerCase();
-      if (!haystack.includes(normalizedQuery)) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  return [...filtered].sort((a, b) => {
-    if (opts.sort === 'person') {
-      const byPerson = a.personName.localeCompare(b.personName, 'es', { sensitivity: 'base' });
-      if (byPerson !== 0) return byPerson;
-      return b.createdAt.getTime() - a.createdAt.getTime();
-    }
-    if (opts.sort === 'title') {
-      const byTitle = a.title.localeCompare(b.title, 'es', { sensitivity: 'base' });
-      if (byTitle !== 0) return byTitle;
-      return b.createdAt.getTime() - a.createdAt.getTime();
-    }
-    return b.createdAt.getTime() - a.createdAt.getTime();
-  });
+  return [...filtered].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }

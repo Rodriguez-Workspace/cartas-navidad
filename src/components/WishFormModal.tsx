@@ -14,19 +14,12 @@ import {
   type DragEvent,
   type FormEvent,
 } from 'react';
-import {
-  WISH_CATEGORIES,
-  type PersonSummary,
-  type Wish,
-  type WishCategory,
-  type WishFormInput,
-} from '../types/wish';
+import type { Wish, WishFormInput } from '../types/wish';
 import { validateImageFile, validateWishInput } from '../utils/validation';
 
 interface WishFormModalProps {
   isOpen: boolean;
   editingWish: Wish | null;
-  people: PersonSummary[];
   defaultPersonName?: string;
   onClose: () => void;
   onSubmit: (payload: {
@@ -42,14 +35,12 @@ type PhotoMode = 'upload' | 'url';
 export function WishFormModal({
   isOpen,
   editingWish,
-  people,
   defaultPersonName = '',
   onClose,
   onSubmit,
 }: WishFormModalProps) {
   const [personName, setPersonName] = useState('');
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<WishCategory>('Otros');
   const [link, setLink] = useState('');
   const [description, setDescription] = useState('');
   const [photoMode, setPhotoMode] = useState<PhotoMode>('upload');
@@ -72,7 +63,6 @@ export function WishFormModal({
     if (editingWish) {
       setPersonName(editingWish.personName);
       setTitle(editingWish.title);
-      setCategory(editingWish.category);
       setLink(editingWish.link);
       setDescription(editingWish.description);
       setImageUrl(editingWish.imageUrl);
@@ -84,7 +74,6 @@ export function WishFormModal({
     } else {
       setPersonName(defaultPersonName);
       setTitle('');
-      setCategory('Otros');
       setLink('');
       setDescription('');
       setImageUrl('');
@@ -166,10 +155,16 @@ export function WishFormModal({
       description,
       link,
       imageUrl: photoMode === 'url' ? imageUrl : removePhoto ? '' : editingWish?.imageUrl ?? '',
-      category,
     };
 
-    const validation = validateWishInput(input);
+    const isExistingDataUrl =
+      photoMode === 'upload' &&
+      !removePhoto &&
+      Boolean(editingWish?.imageUrl.startsWith('data:image/'));
+
+    const validation = validateWishInput(
+      photoFile || isExistingDataUrl ? { ...input, imageUrl: '' } : input,
+    );
     if (!validation.valid) {
       setErrors(validation.errors);
       return;
@@ -241,75 +236,33 @@ export function WishFormModal({
             <input
               id="wish-person"
               type="text"
-              list="existing-people-list"
               value={personName}
               onChange={(e) => setPersonName(e.target.value)}
               placeholder="Ej. María, Carlos, Papá..."
               maxLength={80}
               className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
             />
-            <datalist id="existing-people-list">
-              {people.map((p) => (
-                <option key={p.personKey} value={p.personName} />
-              ))}
-            </datalist>
-
-            {people.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-stone-400">Sugerencias:</span>
-                {people.slice(0, 6).map((person) => (
-                  <button
-                    key={person.personKey}
-                    type="button"
-                    onClick={() => setPersonName(person.personName)}
-                    className="cursor-pointer rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:border-red-200 hover:bg-red-50"
-                  >
-                    {person.personName}
-                  </button>
-                ))}
-              </div>
-            )}
             {errors.personName && (
               <p className="mt-1 text-xs font-medium text-red-600">{errors.personName}</p>
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label htmlFor="wish-title" className="block text-sm font-semibold text-stone-800">
-                ¿Qué regalo quieres? <span className="text-red-600">*</span>
-              </label>
-              <input
-                id="wish-title"
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ej. Audífonos inalámbricos, Suéter tejido..."
-                maxLength={120}
-                className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
-              />
-              {errors.title && (
-                <p className="mt-1 text-xs font-medium text-red-600">{errors.title}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="wish-category" className="block text-sm font-semibold text-stone-800">
-                Categoría
-              </label>
-              <select
-                id="wish-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as WishCategory)}
-                className="mt-1.5 w-full cursor-pointer rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2.5 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
-              >
-                {WISH_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label htmlFor="wish-title" className="block text-sm font-semibold text-stone-800">
+              ¿Qué regalo quieres? <span className="text-red-600">*</span>
+            </label>
+            <input
+              id="wish-title"
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ej. Audífonos inalámbricos, Suéter tejido..."
+              maxLength={120}
+              className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none"
+            />
+            {errors.title && (
+              <p className="mt-1 text-xs font-medium text-red-600">{errors.title}</p>
+            )}
           </div>
 
           <div>

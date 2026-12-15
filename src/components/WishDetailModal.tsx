@@ -110,10 +110,6 @@ export function WishDetailModal({
           >
             <X className="h-5 w-5" />
           </button>
-
-          <span className="absolute bottom-4 left-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-stone-800 shadow-sm">
-            {wish.category}
-          </span>
         </div>
 
         <div className="space-y-5 p-6">

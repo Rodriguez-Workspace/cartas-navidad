@@ -3,10 +3,9 @@
 Plataforma web en tiempo real para compartir los regalos que cada persona desea para Navidad, lista para desplegar en **Firebase Hosting + Cloud Firestore + Cloud Storage**.
 
 ## Funcionalidades
-- Subir regalos deseados con nombre de la persona (con autocompletado), regalo, categoría, notas/detalles, link del producto y foto (subida directa a Cloud Storage o URL externa).
+- Subir regalos deseados con nombre de la persona, regalo, notas/detalles, link del producto y foto (subida directa a Cloud Storage o URL externa).
 - Sincronización en tiempo real (`onSnapshot` de Cloud Firestore): cuando alguien sube, edita o elimina un regalo, todas las demás personas lo ven al instante sin recargar la página.
 - Directorio de personas con contador de regalos y enlace compartible (`/?persona=...`).
-- Búsqueda por texto, filtro por categoría y ordenamiento.
 
 ---
 

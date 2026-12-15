@@ -4,6 +4,7 @@ dist/
 .env.local
 .env.*.local
 !.env.emulators
+!.env.demo
 .firebase/
 firebase-debug.log*
 firestore-debug.log*
